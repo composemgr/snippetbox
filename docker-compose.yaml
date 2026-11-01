@@ -1,54 +1,39 @@
-# nginx proxy address - http://172.17.0.1:8089
+# nginx proxy address - http://172.17.0.1:64349
 
 name: snippetbox
 x-logging: &default-logging
-  driver: json-file
   options:
-    max-size: "5m"
-    max-file: "1"
+    max-size: '5m'
+    max-file: '1'
+  driver: json-file
 
 services:
   app:
     image: pawelmalak/snippet-box:latest
-    pull_policy: always
     container_name: snippetbox-app
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
     hostname: ${BASE_HOST_NAME:-$HOSTNAME}
     restart: always
+    pull_policy: always
     logging: *default-logging
-    networks:
-      - snippetbox
-      - proxy
-      - cloudflare
-    ports:
-      - "172.17.0.1:8089:5000"
     environment:
       TZ: ${TZ:-America/New_York}
       CONTAINER_NAME: snippetbox-app
       HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
+      PORT: 5000
+    ports:
+      - '172.17.0.1:64349:5000'
     volumes:
-      - ./volumes/data/snippetbox:/data
-    labels:
-      - 'traefik.enable=true'
-      - 'cloudflare.enable=true'
-      - 'traefik.docker.network=proxy'
-      - 'cloudflare.service=http://snippetbox-app:5000'
-      - 'cloudflare.hostname=snippetbox.${CLOUDFLARE_ZONE_NAME:-}'
-      - 'traefik.http.routers.snippetbox-app.entrypoints=http'
-      - 'traefik.http.routers.snippetbox-app-secure.tls=true'
-      - 'traefik.http.routers.snippetbox-app.rule=Host($(${BASE_HOST_NAME:-$HOSTNAME}))'
-      - 'traefik.http.middlewares.snippetbox-app-https-redirect.redirectscheme.scheme=https'
-      - 'traefik.http.routers.snippetbox-app.middlewares=snippetbox-app-https-redirect'
-      - 'traefik.http.routers.snippetbox-app-secure.entrypoints=https'
-      - 'traefik.http.routers.snippetbox-app-secure.rule=Host($(${BASE_HOST_NAME:-$HOSTNAME}))'
-      - 'traefik.http.routers.snippetbox-app-secure.tls.certresolver=cloudflare'
-      - 'traefik.http.routers.snippetbox-app-secure.service=snippetbox-app'
-      - 'traefik.http.services.snippetbox-app.loadbalancer.server.port=5000'
+      - './volumes/data/snippetbox:/data:z'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:5000/ >/dev/null || exit 1']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - snippetbox
 
 networks:
   snippetbox:
     name: snippetbox
     external: false
-  proxy:
-    external: true
-  cloudflare:
-    external: true
